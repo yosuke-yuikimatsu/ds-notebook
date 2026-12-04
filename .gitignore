@@ -1,0 +1,4 @@
+__pycache__/
+*.pyc
+# the eval cases and their fixtures stay in the local dev copy
+evals/
