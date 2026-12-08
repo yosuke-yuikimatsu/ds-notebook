@@ -15,11 +15,11 @@ This file holds the rules for every stage. The rules for each stage are in its o
 
 | Stage | Read | Where the work happens | Ends with (the gate) |
 |---|---|---|---|
-| 1. Explore | `stages/01-explore.md` | scripts in `tmp/<task>/`, `nbk exec`, scouts | facts checked by code or a real call; what is still unknown |
-| 2. Design | `stages/02-design.md` | chat + `tmp/<task>/plan.md` | options, contracts, a step plan with a check per step. **Stop until the user agrees** |
-| 3. Build | `stages/03-build.md` | the notebook, one step at a time, on a small sample where calls are slow | every step run, compared with its check, logged in the ledger |
+| 1. Explore | `stages/01-explore.md` | scripts in `tmp/<task>/`, `nbk exec`, scouts | `tmp/<task>/facts.md`: each fact with the output that proves it; what is still unknown |
+| 2. Design | `stages/02-design.md` | chat + `tmp/<task>/plan.md`, `nb-critic` | options, contracts from facts.md, steps with code shape and check, reviewed by nb-critic. **Stop until the user agrees** |
+| 3. Build | `stages/03-build.md` | the notebook, one step at a time, on a small sample where calls are slow | every step run, compared with its check, logged in the ledger; `nbk lint` clean |
 | 4. Run | `stages/04-run.md` | the notebook: full or expensive runs, results cached | every run done, rows and errors counted, logged |
-| 5. Conclude | `stages/05-conclude.md` | markdown cells in the notebook | a takeaway that covers six points; the notebook runs in order without errors |
+| 5. Conclude | `stages/05-conclude.md` | markdown cells in the notebook, `nb-checker` + `nb-reviewer` | a takeaway that covers six points, reviewed; the notebook runs in order without errors |
 
 `<task>` is a short slug for the piece of work (`decisions-eval`). The notebook is not changed in stages 1-2. `tmp/<task>/plan.md` has a `Stage:` line. Update it when you move to a stage. When you lose track of where you are, read plan.md, then the file its Stage line names.
 
@@ -31,7 +31,8 @@ Scale the stages to the request:
 
 ## Rules for every stage
 
-- **Real things only.** Call the real client on the real data. No mocks, fakes or stubs. If the real thing is unreachable (credentials, VPN, quota), stop and give the user the full error and what you need from them. A mock that passes proves nothing about the real client: that is how a "fully tested" pipeline ships with a client that returns None for every answer.
+- **Real things only.** Call the real client on the real data. No mocks, fakes or stubs. If the real thing is unreachable (credentials, VPN, quota), stop and give the user the full error and what you need from them. A mock that passes proves nothing about the real client: that is how a "fully tested" pipeline ships with a client that returns None for every answer. When there is no client, only an endpoint, a few lines of `requests` in the notebook are the client.
+- **Contracts come from facts.md.** Calls, fields, limits and label sets come from what a probe showed (`tmp/<task>/facts.md`), not from docs or memory. Missing one: probe it, add it, then use it.
 - **One writer.** Only you edit the notebook and run its cells: one writer keeps the file and the kernel's state consistent. Subagents work in their own folders under `tmp/<task>/` with plain python scripts.
 - **Other people's cells.** Cells you did not write in this session belong to the user or a colleague: do not edit or delete them. Add your cells after them; if their conclusion is wrong, say so in a new cell.
 - **The approval gate.** Present the plan and wait for a yes before you build.
@@ -39,11 +40,13 @@ Scale the stages to the request:
 | What | Where |
 |---|---|
 | Probes, experiments and doc checks before the design is agreed | scripts in `tmp/<task>/` |
+| The facts found by probes, with their evidence | `tmp/<task>/facts.md` |
 | The plan, the contracts, the ledger | `tmp/<task>/plan.md` |
 | A look at the kernel's state | `nbk vars`, `nbk exec`: no trace |
 | An agreed step of the analysis, a result and its takeaway | cells in the notebook |
 | A cache of expensive results that the notebook reads | `data/cache/`, not `tmp/` |
 | A side question | a scout, in `tmp/<task>/<slug>/` |
+| Scratch files: a `git show HEAD:<nb>` copy to compare cells, temp JSON | `tmp/<task>/`, never `/tmp` or another folder outside the project |
 | Code reused by several notebooks, when the user asks to extract it | a module, only then |
 
 `tmp/` is git-ignored and disposable; never import from it in the notebook. Never put these in the repo unless the user asks for them: test files, mock/fake/stub clients, helper .py scripts outside `tmp/`, README, summary, spec or design .md files. Nobody maintains them, and after a few of them neither you nor the user knows which file holds the truth. Existing modules in the repo are fine to import.
@@ -56,7 +59,7 @@ Run this on first use in a project, when the user says "setup"/"doctor", or when
 python <skill-dir>/scripts/nb_doctor.py --notebook path/to/nb.ipynb
 ```
 
-It checks the kernel packages, starts a test kernel, inspects the notebook, `tmp/` (must be git-ignored), the `nb-scout` and `nb-checker` subagents, the `/nb-setup` command and companion skills, and prints the nbk command line for this project. `--fix` git-ignores `tmp/` and installs the subagents and the command into `./.qwen/`. Ask the user before running `--fix`.
+It checks the kernel packages, starts a test kernel, inspects the notebook, `tmp/` (must be git-ignored), the subagents (`nb-scout`, `nb-critic`, `nb-checker`, `nb-reviewer`), the `/nb-setup` command and companion skills, and prints the nbk command line for this project. `--fix` git-ignores `tmp/` and installs the subagents and the command into `./.qwen/`. Ask the user before running `--fix`.
 
 ## nbk: create, edit and run notebooks
 
@@ -85,6 +88,7 @@ $NBK vars nb.ipynb df 'res.error' client     # a closer look at objects
 $NBK dump nb.ipynb res tmp/<task>/res.parquet  # save a variable for scripts and subagents
 $NBK exec nb.ipynb 'df.dtypes'               # probe the kernel; nothing is saved
 $NBK restart nb.ipynb                        # also: stop nb.ipynb, ps
+$NBK lint nb.ipynb                           # cells unrun/erroring/duplicated, classes, mocks, swallowed errors, retries, stray repo files
 ```
 
 - Use `--file tmp/<task>/cell.py` instead of `- <<'EOF'` where the shell has no heredocs (PowerShell). Your harness's notebook tool (Qwen Code `notebook_edit`, Claude Code `NotebookEdit`) also works for edits. Never edit the .ipynb JSON by hand. nbk rewrites the file; if your edit tool says it changed, re-read it.
@@ -99,10 +103,13 @@ $NBK restart nb.ipynb                        # also: stop nb.ipynb, ps
 | Subagent | Use it for | Brief |
 |---|---|---|
 | `nb-scout` | One question that needs reading and experiments: several independent ones in parallel in stage 1, side questions later | `stages/01-explore.md` |
+| `nb-critic` | Before you show the plan: what to cut, contracts not in facts.md, checks that cannot fail, answers computed early | `stages/02-design.md` |
 | `nb-checker` | Before you report a number the user will act on: it recomputes the number from the raw inputs without reading your cells | `stages/05-conclude.md` |
-| a review skill | Code review on request (thermo-nuclear-code-quality-review, ponytail-review): `jupyter nbconvert --to script nb.ipynb --output-dir tmp/review`, then point the reviewer at that file. thermo-nuclear-code-quality-review runs only when the user invokes it: suggest it, do not wait for it | |
+| `nb-reviewer` | Before you report, with nb-checker: wrong results, unsupported claims, contract drift, code that should not exist | `stages/05-conclude.md` |
 
-Dispatch them with your harness's subagent tool (Qwen Code: the installed subagent by name; otherwise a general subagent with the same brief) and keep working meanwhile. They cannot see the kernel, so give them data as files (`nbk dump`). Without a subagent tool, do the work yourself in the same folders: first read the subagent's file (`<skill-dir>/agents/nb-scout.md` or `nb-checker.md`) and follow its rules.
+Dispatch them with your harness's subagent tool: Qwen Code, the installed subagent by name (its `agent` tool may first have to be found with tool search); otherwise a general subagent whose brief says "read `<skill-dir>/agents/<name>.md` and follow it", plus the brief from the stage file. Scouts may run in the background while you read. The critic, the checker and the reviewer gate your next step: run them in the foreground and wait (in Qwen Code a background subagent cannot run shell commands). Subagents cannot see the kernel, so give them data as files (`nbk dump`). Without a subagent tool, do the work yourself in the same folders: first read the subagent's file and follow its rules.
+
+thermo-nuclear-code-quality-review, ponytail-review: run only when the user asks. Point them at the notebook exported with `jupyter nbconvert --to script nb.ipynb --output-dir tmp/review`. Their remedies for application code (extract a module, add an abstraction, add tests) do not apply to a notebook; their "delete this layer" findings do.
 
 ## Process skills and notebooks
 
@@ -110,10 +117,10 @@ Workflow skills built for application code (for example superpowers' brainstormi
 
 | Process skill says | In a notebook |
 |---|---|
-| brainstorm, then write a design spec | stages 1-2: explore in `tmp/`, then the framing, options and contracts in `tmp/<task>/plan.md`. No spec files in the repo |
-| write an implementation plan | the Steps of plan.md: small steps, each with a check |
+| brainstorm, then write a design spec | stages 1-2: explore in `tmp/`, facts in `tmp/<task>/facts.md`, then the framing, options and contracts in `tmp/<task>/plan.md`. No spec files in the repo |
+| write an implementation plan | the Steps of plan.md: small steps, each with a code shape and a check |
 | write a failing test first | write the step's expected result before you run it |
-| a fresh subagent per task, then review | you build the notebook yourself, step by step; subagents explore and recompute key numbers |
+| a fresh subagent per task, then review | you build the notebook yourself, step by step (one writer, one kernel); subagents explore, critique the plan, review the result and recompute key numbers |
 | verify before claiming completion | the ledger: every step compared with its check |
 | isolate with mocks | call the real thing |
 

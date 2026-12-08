@@ -18,6 +18,10 @@ Kernel
                                       with EXPR: a closer look (DataFrame: dtypes, nulls, head; object: attributes)
   nbk.py dump NB EXPR PATH            save a kernel variable to .parquet/.csv/.jsonl/.json/.npy/.pkl
   nbk.py restart NB | stop NB | interrupt NB | ps
+Checks
+  nbk.py lint NB                      cells not run or with errors, duplicates, long cells, classes, mocks/tests,
+                                      swallowed exceptions, retry logic, code from tmp/; files the repo gained
+                                      outside tmp/ and data/cache/; test or mock files anywhere. Exit code 1 if any
 
 SEL: 0-based index as printed by `show`, a range 3-7, an open range 7- (to the end), a cell id,
 or `all` (every code cell). The kernel runs on the Python that runs nbk (use the project's
@@ -662,6 +666,66 @@ def cmd_interrupt(a):
     return 0
 
 
+LINT = [  # (pattern over a code cell's source, what to tell the agent)
+    (re.compile(r"^\s*class \w+", re.M), "class definition: the notebook needs a loop or a small function, not a class"),
+    (re.compile(r"\b(Mock|MagicMock|mock\.patch|unittest|pytest|requests_mock|responses\.add)\b"),
+     "mock/test code: call the real thing and compare with the expected result"),
+    (re.compile(r"@dataclass|\bNamedTuple\b|\bTypedDict\b|\(BaseModel\)"), "config/typed object: use plain values"),
+    (re.compile(r"except[^:\n]*:\s*(#[^\n]*)?\n?\s*(pass|continue)\b"), "swallowed exception: collect repr(e) and print the count"),
+    (re.compile(r"print\(\s*(e|err|exc|ex)\s*\)"), "print(e) alone loses the message: use repr(e) or the traceback"),
+    (re.compile(r"\b(tenacity|backoff|Retry\(|retries\s*=|for \w+ in range\(\d+\):[^\n]*\n(?:[^\n]*\n){0,6}?[^\n]*sleep)"),
+     "retry logic: keep it only if facts.md shows the error it retries"),
+    (re.compile(r"\bfrom tmp\b|\bimport tmp\b|['\"](\.\./)?tmp/[^'\"]*\.py['\"]"), "uses code from tmp/: the notebook must run on its own"),
+]
+TEST_FILE = re.compile(r"(^|/)(test_[^/]*\.py|[^/]*_test\.py|conftest\.py|[^/]*(mock|fake|stub)[^/]*)$", re.I)
+
+
+def cmd_lint(a):
+    """Deterministic bloat and hygiene checks: run after the build and before the takeaway."""
+    nb, found = read(a.nb), []
+    seen = {}
+    for i, c in enumerate(nb.cells):
+        src = c.source.strip()
+        if not src:
+            continue
+        if src in seen:
+            found.append((i, f"duplicate of cell {seen[src]}: delete one"))
+        seen.setdefault(src, i)
+        if c.cell_type != "code":
+            continue
+        if not c.get("execution_count") and not c.get("outputs"):
+            found.append((i, "not executed: run it (nbk run), the user reads outputs"))
+        if any(o.output_type == "error" for o in c.get("outputs", [])):
+            found.append((i, "error output: fix the cell or delete it"))
+        n = sum(1 for l in src.splitlines() if l.strip() and not l.strip().startswith("#"))
+        if n > 40:
+            found.append((i, f"{n} code lines: one step per cell, about 30 lines"))
+        for rx, msg in LINT:
+            if rx.search(c.source):
+                found.append((i, msg))
+    top = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=Path(a.nb).resolve().parent,
+                         capture_output=True, text=True).stdout.strip()
+    if top:
+        st = subprocess.run(["git", "status", "--porcelain", "--untracked-files=all", "--ignored"], cwd=top,
+                            capture_output=True, text=True, encoding="utf-8").stdout.splitlines()
+        nbrel = Path(a.nb).resolve().relative_to(Path(top).resolve()).as_posix()
+        for l in st:
+            f = l[3:].strip('"')
+            if ("__pycache__" in f or ".ipynb_checkpoints" in f or f == ".gitignore"
+                    or f.startswith((".git/", ".qwen/", ".claude/"))):  # nb_doctor --fix writes these
+                continue
+            if TEST_FILE.search(f):
+                found.append(("repo", f"test or mock file {f}: if you made it in this task, delete it and call the real thing"))
+            elif l[:2] != "!!" and f != nbrel and not f.startswith(("tmp/", "data/cache/")):
+                found.append(("repo", f"{'new' if l[:2] == '??' else 'changed'} file {f}: if you made it in this "
+                                      "task, probes go to tmp/ and caches to data/cache/, keep it only if the user "
+                                      "asked for it; if you did not, it is the user's: leave it"))
+    for where, msg in found:
+        print(f"{'cell ' + str(where) if where != 'repo' else 'repo'}: {msg}")
+    print(f"[nbk] lint: {len(found)} finding(s)" + ("" if found else ", clean"))
+    return 1 if found else 0
+
+
 def cmd_ps(a):
     for m in sorted(STATE.glob("*.meta")):
         d = json.loads(m.read_text())
@@ -677,7 +741,7 @@ def main():
     sub = p.add_subparsers(dest="cmd", required=True)
     cmds = {"new": cmd_new, "show": cmd_show, "add": cmd_add, "edit": cmd_edit, "rm": cmd_rm, "run": cmd_run,
             "exec": cmd_exec, "vars": cmd_vars, "dump": cmd_dump, "stop": cmd_stop, "restart": cmd_restart,
-            "interrupt": cmd_interrupt, "ps": cmd_ps}
+            "interrupt": cmd_interrupt, "ps": cmd_ps, "lint": cmd_lint}
     for name, fn in cmds.items():
         s = sub.add_parser(name)
         s.set_defaults(fn=fn)

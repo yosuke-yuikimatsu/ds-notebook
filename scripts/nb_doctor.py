@@ -4,8 +4,8 @@
 Run from the project root with the project's Python (the kernel will use the same one):
     python <skill-dir>/scripts/nb_doctor.py [--notebook NB.ipynb] [--fix]
 
---fix only touches the project: creates tmp/, adds it to .gitignore, installs the nb-scout and
-nb-checker subagents and the /nb-setup command into .qwen/. Exit code 1 if something blocks work.
+--fix only touches the project: creates tmp/, adds it to .gitignore, installs the nb-scout, nb-critic,
+nb-checker and nb-reviewer subagents and the /nb-setup command into .qwen/. Exit code 1 if something blocks work.
 """
 import argparse, importlib, os, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
@@ -108,9 +108,9 @@ def check_scratch(fix):
 
 def check_qwen(fix):
     home = Path.home() / ".qwen"
-    targets = {"nb-scout subagent": ("agents/nb-scout.md", SKILL / "agents" / "nb-scout.md"),
-               "nb-checker subagent": ("agents/nb-checker.md", SKILL / "agents" / "nb-checker.md"),
-               "/nb-setup command": ("commands/nb-setup.md", None)}
+    targets = {f"{n} subagent": (f"agents/{n}.md", SKILL / "agents" / f"{n}.md")
+               for n in ("nb-scout", "nb-critic", "nb-checker", "nb-reviewer")}
+    targets["/nb-setup command"] = ("commands/nb-setup.md", None)
     for what, (rel, src) in targets.items():
         found = [p for p in (Path(".qwen") / rel, home / rel) if p.exists()]
         if found:
