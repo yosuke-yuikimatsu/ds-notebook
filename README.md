@@ -10,6 +10,8 @@ The agent:
 
 It writes no mocks or test suites, and it ends with a conclusion that gives n, a baseline, uncertainty and where the system fails.
 
+`SKILL.md` is a short router. Each stage has its own file in `stages/`, and the agent reads it when it enters that stage, so the body loaded at invocation stays small.
+
 ## Install
 
 Clone the repository into a skills folder. For all projects of one user:
@@ -43,7 +45,8 @@ git -C ~/.qwen/skills/ds-notebook pull
 
 | Path | What it is |
 |---|---|
-| `SKILL.md` | The workflow: frame, explore, propose, build, interpret |
+| `SKILL.md` | The router: the stages and which file to read for each, rules for every stage, nbk, subagents |
+| `stages/01-explore.md` ... `05-conclude.md` | One file per stage (explore, design, build, run, conclude): inputs, process, outputs and the exit check |
 | `scripts/nbk.py` | Create, edit and run notebooks in a persistent kernel; inspect kernel variables |
 | `scripts/nb_doctor.py` | Check and set up a project for the skill |
 | `agents/nb-scout.md`, `agents/nb-checker.md` | Subagents: explore a question in `tmp/`; recompute a headline number independently |
