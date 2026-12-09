@@ -5,6 +5,7 @@ A `RUN` step sends the full data, or a long batch, through a slow or paid client
 ## Inputs
 - The `RUN` steps of plan.md with their ETA and checks; the seconds per call measured in stage 1 or 3.
 - `<skill-dir>/references/patterns.md`: append as you go and resume, concurrency without losing errors, timing and ETA.
+- `<skill-dir>/SKILL.md`, sections "Rules for every stage" and "nbk" (`$NBK` is the NBK line of plan.md, or the command nb_doctor printed): read them again if they are no longer in your context.
 
 ## Process
 - **Recheck the ETA** from the measured seconds per call and the row count. If it is over ~10 minutes and the user has not agreed to it, ask first.
@@ -17,6 +18,7 @@ A `RUN` step sends the full data, or a long batch, through a slow or paid client
 
 ## Exit check
 - Rows in = ok + errors; the error rate and the output distribution are close to the small batch (a big change is a failure: find the cause before you go on).
-- The step is ticked in plan.md with a ledger line (rows, errors, minutes).
+- The cells downstream of the cache were re-run on the full results.
+- The step is ticked in plan.md and logged in the ledger (rows, errors, minutes).
 
-Next: `<skill-dir>/stages/05-conclude.md`. Update the Stage line of plan.md.
+Next: steps left in plan.md -> set Stage to `3 build` and go on with `<skill-dir>/stages/03-build.md`. No step left -> set Stage to `5 conclude` and read `<skill-dir>/stages/05-conclude.md`.

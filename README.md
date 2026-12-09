@@ -11,6 +11,8 @@ The agent:
 
 It writes no mocks or test suites, and it ends with a conclusion that gives n, a baseline, uncertainty and where the system fails.
 
+Everything about a task stays on disk in `tmp/<task>/`: `facts.md`, `plan.md`, `ledger.md` (one line per step, subagent verdict and decision) and a `report.md` in each subagent's folder. After a compressed conversation the agent picks up from these files, and you can read them to see what it did and why.
+
 ## Install
 
 Clone the repository into a skills folder. For all projects of one user:
@@ -39,6 +41,8 @@ The kernel needs `ipykernel`, `nbformat` and `jupyter_client` in that Python (`p
 ```bash
 git -C ~/.qwen/skills/ds-notebook pull
 ```
+
+Then run `nb_doctor.py --fix` again in each project: it updates the subagent copies in `./.qwen/` that differ from the new version.
 
 ## Contents
 

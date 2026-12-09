@@ -3,6 +3,7 @@
 ## Inputs
 - `tmp/<task>/facts.md`: what stage 1 checked, what the docs claim, what is unknown.
 - The user's question and every constraint they gave, in their words.
+- `<skill-dir>/SKILL.md`, sections "Rules for every stage" and "nbk" (`$NBK` is the NBK line of plan.md, or the command nb_doctor printed): read them again if they are no longer in your context.
 
 ## Process
 
@@ -21,13 +22,14 @@ Write `tmp/<task>/plan.md` (template below) and give the user its short version 
    - a check: the expected result as numbers or conditions you can compare with the output. The expected value comes from facts.md and reasoning ("~300 rows, 4 of them 422"), never from a full run you made before agreement: a check copied from a result cannot fail.
    Build steps that call something slow run on a small sample first. Expensive runs (full prod runs, long batches) are separate `RUN` steps with their ETA (stage 4).
 5. **Do not add** (a fixed section of plan.md): mock, fake or stub clients and servers; test files; client classes, wrappers or modules; retry, config or logging layers; handling of errors facts.md does not show; parameters nobody varies; files outside `tmp/` and `data/cache/`. "There is no client yet" means a few lines of `requests` in the notebook, not a client package.
-6. **Critic.** Before you show the plan, dispatch the `nb-critic` subagent in the foreground (wait for it; a background subagent cannot run shell commands in Qwen Code) with the brief below. It looks for what to cut and for contracts the plan invented. For each finding, fix the plan or write in its Review section why it stays. No subagent tool: go through `<skill-dir>/agents/nb-critic.md` yourself.
+6. **Critic.** Before you show the plan, dispatch the `nb-critic` subagent in the foreground with the brief below. It looks for what to cut and for contracts the plan invented. Fix the plan for each finding you accept. Log the verdict in the ledger, PASS included: which findings you applied, which you kept and why. Tell the user in the chat summary what the critic changed. No subagent tool: go through `<skill-dir>/agents/nb-critic.md` yourself.
 
 ```
 nb-critic
 Question: <the user's words>
 Files: tmp/<task>/facts.md, tmp/<task>/plan.md, probes in tmp/<task>/
-Return: VERDICT PASS | REVISE, then findings, each with the plan line, the evidence and the smallest fix
+Work only in tmp/<task>/critic/ (critic-2/ on a second run).
+Return: VERDICT PASS | REVISE, then findings, each with the plan line, the evidence and the smallest fix; write the same to report.md in your folder
 ```
 
 **Do not swap the question for one you can compute.** When the data or labels for the question are missing, say so. Do not substitute other labels, another dataset or another use of the model just to have numbers. A number for a different question looks like an answer, and the user may act on it.
@@ -38,7 +40,9 @@ Return: VERDICT PASS | REVISE, then findings, each with the plan line, the evide
 # <task>
 Notebook: notebooks/x.ipynb, new section "<name>"
 Status: proposed | agreed: "<the user's words>" | done
-Stage: 2 design (stages/02-design.md)
+Stage: 2 design
+Skill: <absolute path of the folder that holds SKILL.md>
+NBK: <the nbk command line for this project, as nb_doctor printed it>
 
 ## Framing
 Question: ...    Data: ...    Method: ...    Metrics: ...
@@ -54,7 +58,7 @@ Questions: <for the user, at most 5>
 - client (step 2): `Client.predict_choices(text, choices=[Choice(id, text)])` -> Prediction with decision.id in the choice ids; DecisionsAPIError(413) above 512 tokens; an error or None counts as a wrong answer
 
 ## Do not add
-mocks, fakes, stubs; test files; client classes, wrappers, modules; retry/config/logging layers; handling of errors facts.md does not show; files outside tmp/ and data/cache/
+mocks, fakes, stubs; test files; client classes, wrappers, modules; retry/config/logging layers; handling of errors facts.md does not show; parameters nobody varies; files outside tmp/ and data/cache/
 
 ## Steps
 - [ ] 1. Load the data -> cells "Data"; shape: pd.read_csv + 2 asserts
@@ -63,23 +67,18 @@ mocks, fakes, stubs; test files; client classes, wrappers, modules; retry/config
       check: 4/4 decisions not None, every id in the choices
 - [ ] 3. RUN: all 400 rows, cached to data/cache/decisions.jsonl, ETA ~4 min
       check: 400 rows = ok + errors; error rate close to the 20-row batch
-
-## Review
-<nb-critic's findings: what you changed, and for what you kept, why>
-
-## Ledger
-<!-- the last section of the file: append one line per attempt at the end; never rewrite old lines -->
-- step 1 | ok | cells 12-13 | df 400x3, ids unique, 0 null text, 4 classes: as expected
-- step 2 | FAIL | cell 14 | decision None 4/4 (expected ids): choices passed as strings have no ids; fixed to Choice(id, text); re-run 4/4 ok
 ````
+
+Steps are ticked here; what happened at each step goes to `tmp/<task>/ledger.md`.
 
 ## Outputs
 - `tmp/<task>/plan.md` with Status `proposed`, reviewed by nb-critic, and its short version in chat.
+- `tmp/<task>/critic/report.md`; the critic's verdict and what you did with each finding in the ledger.
 
 ## Exit check: the gate
 
-Stop. End your reply with the questions and ask whether the user agrees with the plan and the recommended options. Do not write notebook cells before they agree. Agreement can be partial ("ok, but threshold 0.8"): update plan.md, then build.
+Stop. End your reply with the questions and ask whether the user agrees with the plan and the recommended options. Do not write notebook cells before they agree. Agreement can be partial ("ok, but threshold 0.8"): update plan.md, then build. Log the agreement in the ledger with their words.
 
 When the user said in so many words to go ahead without review, this stage is short (steps with shapes and checks, the Do not add list, no options and no critic), Status quotes their words, and you go on.
 
-Next, after agreement: set Status to `agreed: "<their words>"`, set Stage to `3 build (stages/03-build.md)`, and read `<skill-dir>/stages/03-build.md`.
+Next, after agreement: set Status to `agreed: "<their words>"`, set Stage to `3 build`, and read `<skill-dir>/stages/03-build.md`.

@@ -3,28 +3,15 @@
 Read this when you write a takeaway cell, compare two systems, or inherit numbers from someone else's cells.
 
 ## Contents
-1. Checklist for a takeaway cell
-2. Uncertainty: CIs and paired tests
-3. Classification, judges and decision APIs
-4. Latency and cost
-5. Pitfalls that flip conclusions
-6. Wording
+1. Uncertainty: CIs and paired tests
+2. Classification, judges and decision APIs
+3. Latency and cost
+4. Pitfalls that flip conclusions
+5. Wording
 
-## 1. Checklist for a takeaway cell
+The checklist for a takeaway cell is in `stages/05-conclude.md`.
 
-- What: metric, n, data period and slice, filters, label source.
-- Baseline: majority class, previous version, random, human-human agreement.
-- Uncertainty: 95% CI; paired test for A vs B on the same items.
-- Trust: failure/None/timeout rate and how failures entered the metric; class balance; duplicates; leakage; sample vs prod.
-- Failure analysis: 5-10 examples grouped into patterns with counts; per-class numbers; the costly error by segment, the existing categorical columns first (topic, channel), then derived ones (length). Compare each segment's rate with the overall rate, not its share of the errors:
-  ```python
-  for col in ["topic", "channel"]:                       # every categorical column the data has
-      seg = df.groupby(col).err.agg(["sum", "size", "mean"]).sort_values("mean", ascending=False)
-      print(seg.assign(overall=df.err.mean()).round(3))  # a pattern = a rate far from the overall one, with enough rows
-  ```
-- Decision: what it means, what is unknown, next step (and how much more data would settle it).
-
-## 2. Uncertainty
+## 1. Uncertainty
 
 Rule of thumb: the 95% CI half-width of a proportion is at most about 1/sqrt(n): n=100 gives +-10 pp, n=400 +-5 pp, n=2500 +-2 pp. Telling two systems apart needs more data than measuring one.
 
@@ -64,7 +51,7 @@ print(mcnemar(t, exact=True).pvalue)
 
 Paired bootstrap for a difference in any metric: resample item indices once per round and compute `metric(A) - metric(B)` on the same indices; report the 2.5/97.5 percentiles of the difference.
 
-## 3. Classification, judges and decision APIs
+## 2. Classification, judges and decision APIs
 
 ```python
 from sklearn.metrics import classification_report, cohen_kappa_score
@@ -80,13 +67,13 @@ print("majority baseline", y.value_counts(normalize=True).iloc[0])
 - Judges and decision APIs: the parse-failure / None rate; the label distribution of the system vs humans (a judge that says "ok" to everything scores well on mostly-ok data); position and verbosity bias where it applies; agreement per class.
 - Scores or confidences: check calibration. Bin by confidence and compare the mean confidence with the accuracy in each bin (`pd.qcut(conf, 5)`). Report how a threshold was chosen; a threshold tuned on the evaluation set inflates the result.
 
-## 4. Latency and cost
+## 3. Latency and cost
 
 - Exclude warm-up calls (model load, connection setup), then report p50/p95/p99 with `np.percentile(t, [50, 95, 99])`, n, the input sizes, and the hardware.
 - Throughput under concurrency is a separate number from single-request latency.
 - ETA for a batch: seconds per call from 10-20 calls times n, divided by the concurrency.
 
-## 5. Pitfalls that flip conclusions
+## 4. Pitfalls that flip conclusions
 
 - Failures dropped from the denominator: accuracy over "answered" items looks better than accuracy over all items. Report both with coverage.
 - Simpson's paradox: B wins overall and loses in every slice (or the reverse) when the slice mix differs. Check the main slices.
@@ -95,7 +82,7 @@ print("majority baseline", y.value_counts(normalize=True).iloc[0])
 - Many slices: with 20 slices, one will "differ significantly" by chance. Treat slice findings as hypotheses.
 - Label noise: when humans agree with each other only 85% of the time, a system at 84% may be near the ceiling.
 
-## 6. Wording
+## 5. Wording
 
 - Good: "On 412 prod requests (Nov 1-15), v2 accuracy is 0.81 [0.77; 0.85] vs 0.79 [0.75; 0.83] for v1; the paired difference is not significant (McNemar p=0.31). v2 misses 9 more 'escalate' cases."
 - Bad: "v2 is better", "the model performs well", "accuracy improved by 2%" (with no n, CI or baseline).

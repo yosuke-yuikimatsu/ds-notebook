@@ -21,12 +21,12 @@ This file holds the rules for every stage. The rules for each stage are in its o
 | 4. Run | `stages/04-run.md` | the notebook: full or expensive runs, results cached | every run done, rows and errors counted, logged |
 | 5. Conclude | `stages/05-conclude.md` | markdown cells in the notebook, `nb-checker` + `nb-reviewer` | a takeaway that covers six points, reviewed; the notebook runs in order without errors |
 
-`<task>` is a short slug for the piece of work (`decisions-eval`). The notebook is not changed in stages 1-2. `tmp/<task>/plan.md` has a `Stage:` line. Update it when you move to a stage. When you lose track of where you are, read plan.md, then the file its Stage line names.
+`<task>` is a short slug for the piece of work (`decisions-eval`). The notebook is not changed in stages 1-2. `tmp/<task>/plan.md` has `Stage:`, `Skill:` and `NBK:` lines. Update Stage when you move to a stage. When you lose track of where you are, read the newest `tmp/*/plan.md` whose Status is not `done`, the stage file its Stage line names (under its Skill folder), and the end of that task's `ledger.md`.
 
 Scale the stages to the request:
 - A new question, notebook or section, a new client, model or dataset: all five stages. Skip stage 4 when the plan has no expensive run.
-- The user said in so many words to go ahead without review ("делай сразу, без согласования", "plan approved"): stage 2 is short (plan.md with steps and checks, no options). Quote their words in its Status and go on. A request that names the data, the client and the metric ("посчитай accuracy на prod_sample") is not that: it says what to measure, not how the cells, experiments and data layout will look. Propose and stop.
-- A small follow-up in a settled notebook (1-3 cells, nothing new to agree on, e.g. "add a slice by channel"), or a request to finish, check or fix something already there ("если надо, досчитай и запиши вывод", "проверь вывод коллеги"): no plan.md. Read `stages/03-build.md` before your first cell and `stages/05-conclude.md` before you interpret any number, yours or someone else's. Still say the expected result before you run, then compare.
+- The user said in so many words to go ahead without review ("делай сразу, без согласования", "plan approved"): stage 2 is short (its last paragraph says what stays). A request that names the data, the client and the metric ("посчитай accuracy на prod_sample") is not that: it says what to measure, not how the cells, experiments and data layout will look. Propose and stop.
+- A small follow-up in a settled notebook (1-3 cells, nothing new to agree on, e.g. "add a slice by channel"), or a request to finish, check or fix something already there ("если надо, досчитай и запиши вывод", "проверь вывод коллеги"): no plan.md. Read `stages/03-build.md` before your first cell and `stages/05-conclude.md` before you interpret any number, yours or someone else's. Still say the expected result before you run, then compare, and log steps and verdicts in the ledger.
 - A side question ("max tokens of the API?", "latency of the judge?"): `stages/01-explore.md`, part "Side questions". The notebook is not touched.
 
 ## Rules for every stage
@@ -36,16 +36,19 @@ Scale the stages to the request:
 - **One writer.** Only you edit the notebook and run its cells: one writer keeps the file and the kernel's state consistent. Subagents work in their own folders under `tmp/<task>/` with plain python scripts.
 - **Other people's cells.** Cells you did not write in this session belong to the user or a colleague: do not edit or delete them. Add your cells after them; if their conclusion is wrong, say so in a new cell.
 - **The approval gate.** Present the plan and wait for a yes before you build.
+- **The ledger** is the task's log, so its state survives a compressed conversation. Only you write it. Append one line per event to `tmp/<task>/ledger.md` (create it with `# Ledger: <task>`), never rewrite old lines: `- <who> | <result> | <where> | <what you saw vs the check, what you did>`. An event is: each build or run step; each subagent's verdict with its report path, PASS and MATCH included, and which findings you applied or rejected and why; each lint run; the user's agreement. `- critic | REVISE 5 | tmp/x/critic/report.md | 1,2,4,5 applied; 3 kept: the user asked for it`.
 
 | What | Where |
 |---|---|
 | Probes, experiments and doc checks before the design is agreed | scripts in `tmp/<task>/` |
 | The facts found by probes, with their evidence | `tmp/<task>/facts.md` |
-| The plan, the contracts, the ledger | `tmp/<task>/plan.md` |
+| The plan and the contracts | `tmp/<task>/plan.md` |
+| Every step, verdict and decision, one line each | `tmp/<task>/ledger.md` |
+| A subagent's work and its report | its folder in `tmp/<task>/`, report in `report.md`; a second run gets a new folder (`critic-2/`) |
 | A look at the kernel's state | `nbk vars`, `nbk exec`: no trace |
 | An agreed step of the analysis, a result and its takeaway | cells in the notebook |
 | A cache of expensive results that the notebook reads | `data/cache/`, not `tmp/` |
-| A side question | a scout, in `tmp/<task>/<slug>/` |
+| A side question | a scout, in `tmp/<task>/scout-<slug>/` |
 | Scratch files: a `git show HEAD:<nb>` copy to compare cells, temp JSON | `tmp/<task>/`, never `/tmp` or another folder outside the project |
 | Code reused by several notebooks, when the user asks to extract it | a module, only then |
 
@@ -107,7 +110,7 @@ $NBK lint nb.ipynb                           # cells unrun/erroring/duplicated, 
 | `nb-checker` | Before you report a number the user will act on: it recomputes the number from the raw inputs without reading your cells | `stages/05-conclude.md` |
 | `nb-reviewer` | Before you report, with nb-checker: wrong results, unsupported claims, contract drift, code that should not exist | `stages/05-conclude.md` |
 
-Dispatch them with your harness's subagent tool: Qwen Code, the installed subagent by name (its `agent` tool may first have to be found with tool search); otherwise a general subagent whose brief says "read `<skill-dir>/agents/<name>.md` and follow it", plus the brief from the stage file. Scouts may run in the background while you read. The critic, the checker and the reviewer gate your next step: run them in the foreground and wait (in Qwen Code a background subagent cannot run shell commands). Subagents cannot see the kernel, so give them data as files (`nbk dump`). Without a subagent tool, do the work yourself in the same folders: first read the subagent's file and follow its rules.
+Dispatch them with your harness's subagent tool: Qwen Code, the installed subagent by name (its `agent` tool may first have to be found with tool search); otherwise a general subagent whose brief says "read `<skill-dir>/agents/<name>.md` and follow it", plus the brief from the stage file. Run every subagent in the foreground and wait: in Qwen Code a background subagent cannot run shell commands, so it cannot probe or check anything. Several subagent calls in one message run in parallel. Each writes its report to `report.md` in its folder; log its verdict in the ledger. Subagents cannot see the kernel, so give them data as files (`nbk dump`). Without a subagent tool, do the work yourself in the same folders: first read the subagent's file and follow its rules.
 
 thermo-nuclear-code-quality-review, ponytail-review: run only when the user asks. Point them at the notebook exported with `jupyter nbconvert --to script nb.ipynb --output-dir tmp/review`. Their remedies for application code (extract a module, add an abstraction, add tests) do not apply to a notebook; their "delete this layer" findings do.
 

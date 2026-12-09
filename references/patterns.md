@@ -30,7 +30,7 @@ print(len(todo), "new;", len(res), "total;", res.get("error", pd.Series(dtype=st
 ```
 
 Progress of a long run from the shell, while the cell runs: `wc -l data/cache/decisions_v1.jsonl`.
-If the run will take longer than your shell tool allows, run the cell with nbk in a background shell (`$NBK run nb.ipynb 12 > tmp/run12.log 2>&1 &`) and watch the cache file and the log.
+Runs longer than your shell tool allows: `stages/04-run.md`, "Long runs".
 
 ## Concurrency without losing errors
 

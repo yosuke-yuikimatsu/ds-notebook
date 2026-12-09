@@ -3,6 +3,7 @@
 ## Inputs
 - `tmp/<task>/plan.md` with Status agreed (or, for a small follow-up, the expected result you stated), and `tmp/<task>/facts.md` when there is one.
 - The notebook: work that belongs to a topic goes into the notebook where that topic already lives, as a new section at the end; do not start a notebook for every question. Use `nbk new` only when the topic has no notebook yet. The section opens with a markdown cell: the question, the data and the metric in 3-5 lines.
+- `<skill-dir>/SKILL.md`, sections "Rules for every stage" and "nbk" (`$NBK` is the NBK line of plan.md, or the command nb_doctor printed): read them again if they are no longer in your context.
 
 ## Process
 
@@ -11,7 +12,7 @@ For each step of the plan, in order:
 1. Write the step's cells in the shape the plan names (see "Simple code"), not the probe script pasted in. Calls, fields and limits come from facts.md; if the step needs one that is not there, probe it in tmp/ and add it to facts.md first.
 2. Run them with nbk.
 3. Compare the output with the step's check, expected against actual. Put the contract's invariants into the cell as one-line asserts (`assert df.id.is_unique`, `assert set(df.label) <= LABELS`, `assert len(merged) == len(df)`), so every re-run checks them again; print the numbers the check needs.
-4. Tick the step in plan.md and append a ledger line: `- step N | ok or FAIL | cells | what you saw vs the check`.
+4. Tick the step in plan.md and append a line to `tmp/<task>/ledger.md`: `- step 2 | FAIL | cell 14 | decision None 4/4 (expected ids): choices passed as strings have no ids; fixed to Choice(id, text); re-run 4/4 ok`.
 5. Only then start the next step.
 
 When the actual result differs from the expected one, stop: do not start the next step. Find the cause (read the traceback bottom up, look at the real object with `nbk vars`, read the source of the failing function), fix the cell in place, re-run it and the cells downstream, and log the failure and the fix. If the fix changes a contract, the plan or something the user agreed on, tell the user before you go on. A check that passes with a suspicious result is a failure: all None, a single class, a NaN metric, 0 rows after a join, 100% agreement.
@@ -64,10 +65,10 @@ A notebook answers one question on one dataset. It has no consumers, no interfac
 - The plan's "Do not add" list holds here too. A shortcut you take on purpose gets `# shortcut: <limit>, <when to upgrade>` ("sample of 300 rows"), as in ponytail; reviewers treat it as a decision, not a defect.
 
 ## Outputs
-- The step's cells, run, with their outputs in the notebook; the step ticked in plan.md with a ledger line.
+- The step's cells, run, with their outputs in the notebook; the step ticked in plan.md and logged in the ledger.
 
 ## Exit check
 - Every build step is ticked and has a ledger line; no cell you wrote shows an error output.
-- `$NBK lint NB` is clean: no cell left unrun, no duplicate or leftover cell, no class, mock, swallowed exception or retry facts.md does not justify, no file in the repo outside `tmp/` and `data/cache/`. Fix what it finds; a finding you keep gets a ledger line saying why. It cannot see logic errors: the review in stage 5 looks for those.
+- `$NBK lint NB` is clean: no cell left unrun, no duplicate or leftover cell, no class, mock, swallowed exception or retry facts.md does not justify, no file in the repo outside `tmp/` and `data/cache/`. Fix what it finds and log the run: `- lint | clean`, or each finding you keep and why. It cannot see logic errors: the review in stage 5 looks for those.
 
-Next: the plan's `RUN` steps -> `<skill-dir>/stages/04-run.md`. No expensive run left -> `<skill-dir>/stages/05-conclude.md` before you write any takeaway. Update the Stage line of plan.md.
+Next: a `RUN` step -> set Stage to `4 run` and read `<skill-dir>/stages/04-run.md`. No step left -> set Stage to `5 conclude` and read `<skill-dir>/stages/05-conclude.md` before you write any takeaway.

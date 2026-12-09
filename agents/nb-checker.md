@@ -13,7 +13,7 @@ You check one claim so that a wrong number does not reach the user. You are usef
 - Look for what would make the claim wrong even when the number matches: failures or None dropped from the denominator, rows lost or multiplied in a join, duplicate ids, label sets that differ in case or whitespace, train/test leakage, a sample that is not the data the claim names.
 - No mocks and no tests. If an input is missing or unreadable, report CANNOT CHECK and what is missing.
 
-## Report (your final message, nothing else)
+## Report: write it to `report.md` in your folder, then return the same text as your final message
 ```
 VERDICT: MATCH | MISMATCH | CANNOT CHECK
 CLAIM: <the claim as given>

@@ -108,25 +108,24 @@ def check_scratch(fix):
 
 def check_qwen(fix):
     home = Path.home() / ".qwen"
-    targets = {f"{n} subagent": (f"agents/{n}.md", SKILL / "agents" / f"{n}.md")
+    targets = {f"{n} subagent": (f"agents/{n}.md", (SKILL / "agents" / f"{n}.md").read_text(encoding="utf-8"))
                for n in ("nb-scout", "nb-critic", "nb-checker", "nb-reviewer")}
-    targets["/nb-setup command"] = ("commands/nb-setup.md", None)
-    for what, (rel, src) in targets.items():
+    targets["/nb-setup command"] = ("commands/nb-setup.md", (SKILL / "assets" / "nb-setup.md").read_text(encoding="utf-8")
+                                    .replace("{DOCTOR}", f'"{sys.executable}" "{Path(__file__).resolve()}"'))
+    for what, (rel, want) in targets.items():
         found = [p for p in (Path(".qwen") / rel, home / rel) if p.exists()]
-        if found:
+        if found and found[0].read_text(encoding="utf-8") == want:
             report("OK", what, str(found[0]))
             continue
+        # a copy from another version of the skill runs that version's rules
+        state = f"differs from this skill version: {found[0]}" if found else "not installed"
         if not fix:
-            report("WARN", what, "not installed", "nb_doctor.py --fix (installs into ./.qwen/)")
+            report("WARN", what, state, "nb_doctor.py --fix (installs into ./.qwen/)")
             continue
         dst = Path(".qwen") / rel
         dst.parent.mkdir(parents=True, exist_ok=True)
-        if src:
-            shutil.copy(src, dst)
-        else:
-            dst.write_text((SKILL / "assets" / "nb-setup.md").read_text(encoding="utf-8")
-                           .replace("{DOCTOR}", f'"{sys.executable}" "{Path(__file__).resolve()}"'), encoding="utf-8")
-        report("OK", what, f"installed {dst}")
+        dst.write_text(want, encoding="utf-8")
+        report("OK", what, f"{'updated' if found else 'installed'} {dst}")
 
 
 def check_companions():
