@@ -8,7 +8,7 @@ Know how the data, the client and the model really behave before you design cell
 - `<skill-dir>/SKILL.md`, sections "Rules for every stage" and "nbk" (`$NBK` is the NBK line of plan.md, or the command nb_doctor printed): read them again if they are no longer in your context.
 
 ## Process
-- Work in `tmp/<task>/` (git-ignored). Write throwaway probe scripts there, one question per script (`01_one_call.py`, `02_data.py`), run them with the project's python, print raw results. They can be rough. Put no scripts anywhere else in the repo.
+- Work in `tmp/<task>/` (git-ignored). Write throwaway probe scripts there, one question per script (`01_one_call.py`, `02_data.py`), run them with the project's python, print raw results. Edit an existing probe script in place when refining it; do not spawn `_v2`/`_fix` copies. They can be rough. Put no scripts anywhere else in the repo.
 - **Read the real code** of what you will call: `inspect.signature`, `inspect.getsource`, the package source. Check the parameter types (how choices, labels and options are encoded), the return type and field names, and what malformed input does.
 - **Read the docs as claims.** README, docs/, Confluence exports drift from the code. A limit, a format or a field name from the docs is a fact only after the code or a real call confirms it. Where they disagree, the code and the call win; tell the user.
 - **One real call** with one real row: print `type(resp)` and `repr(resp)`, and check that every field you will use is filled (not None, empty or a default). Then a small batch (5-20 rows): value counts of the outputs, the null and error rate, seconds per call, and from that the ETA of the full run.

@@ -497,6 +497,7 @@ def cmd_show(a):
 
 
 def cmd_add(a):
+    check_edit_lock(a.nb)
     nb = read(a.nb)
     src = source(a)
     if a.after is not None:
@@ -514,6 +515,7 @@ def cmd_add(a):
 
 
 def cmd_edit(a):
+    check_edit_lock(a.nb)
     nb = read(a.nb)
     i = one(nb, a.sel)
     c = nb.cells[i]
@@ -526,6 +528,7 @@ def cmd_edit(a):
 
 
 def cmd_rm(a):
+    check_edit_lock(a.nb)
     nb = read(a.nb)
     idx = sorted(set(select(nb, a.sel)), reverse=True)
     for i in idx:
@@ -675,13 +678,52 @@ LINT = [  # (pattern over a code cell's source, what to tell the agent)
     (re.compile(r"print\(\s*(e|err|exc|ex)\s*\)"), "print(e) alone loses the message: use repr(e) or the traceback"),
     (re.compile(r"\b(tenacity|backoff|Retry\(|retries\s*=|for \w+ in range\(\d+\):[^\n]*\n(?:[^\n]*\n){0,6}?[^\n]*sleep)"),
      "retry logic: keep it only if facts.md shows the error it retries"),
-    (re.compile(r"\bfrom tmp\b|\bimport tmp\b|['\"](\.\./)?tmp/[^'\"]*\.py['\"]"), "uses code from tmp/: the notebook must run on its own"),
+    (re.compile(r"\bfrom tmp\b|\bimport tmp\b|['\"](?:\.\./)*tmp/"),
+     "uses tmp/: the notebook must run on its own (cache results in data/cache/)"),
 ]
 TEST_FILE = re.compile(r"(^|/)(test_[^/]*\.py|[^/]*_test\.py|conftest\.py|[^/]*(mock|fake|stub)[^/]*)$", re.I)
 
 
+def git_root(nb_path):
+    top = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=Path(nb_path).resolve().parent,
+                         capture_output=True, text=True).stdout.strip()
+    return Path(top).resolve() if top else None
+
+
+def active_plan(nb_path, include_done=False):
+    """Return (plan_path, text, status, stage) for the newest matching plan, or None."""
+    top = git_root(nb_path)
+    if not top or not (top / "tmp").is_dir():
+        return None
+    nbp = Path(nb_path).resolve()
+    try:
+        nbrel = nbp.relative_to(top).as_posix()
+    except ValueError:
+        nbrel = nbp.name
+    plans = sorted((top / "tmp").glob("*/plan.md"), key=lambda p: p.stat().st_mtime, reverse=True)
+    for p in plans:
+        text = p.read_text(encoding="utf-8-sig", errors="replace")
+        st_m = re.search(r"(?m)^Status:\s*(.+)$", text)
+        status = st_m.group(1).strip() if st_m else ""
+        if not include_done and status.lower().startswith("done"):
+            continue
+        nb_m = re.search(r"(?m)^Notebook:\s*(.+)$", text)
+        nb_line = nb_m.group(1).replace("\\", "/") if nb_m else ""
+        if nbrel in nb_line or nbp.name in nb_line:
+            sg_m = re.search(r"(?m)^Stage:\s*(.+)$", text)
+            stage = sg_m.group(1).strip() if sg_m else ""
+            return p, text, status, stage
+    return None
+
+
+def check_edit_lock(nb_path):
+    ap = active_plan(nb_path)
+    if ap and ap[2].lower().startswith("proposed"):
+        sys.exit(f"nbk: {ap[0]} has Status: proposed — get user agreement and set Status: agreed before editing the notebook")
+
+
 def cmd_lint(a):
-    """Deterministic bloat and hygiene checks: run after the build and before the takeaway."""
+    """Deterministic bloat, hygiene and task-gate checks: run after the build and with --final before reporting."""
     nb, found = read(a.nb), []
     seen = {}
     for i, c in enumerate(nb.cells):
@@ -703,12 +745,11 @@ def cmd_lint(a):
         for rx, msg in LINT:
             if rx.search(c.source):
                 found.append((i, msg))
-    top = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=Path(a.nb).resolve().parent,
-                         capture_output=True, text=True).stdout.strip()
+    top = git_root(a.nb)
     if top:
         st = subprocess.run(["git", "status", "--porcelain", "--untracked-files=all", "--ignored"], cwd=top,
                             capture_output=True, text=True, encoding="utf-8").stdout.splitlines()
-        nbrel = Path(a.nb).resolve().relative_to(Path(top).resolve()).as_posix()
+        nbrel = Path(a.nb).resolve().relative_to(top).as_posix()
         for l in st:
             f = l[3:].strip('"')
             if ("__pycache__" in f or ".ipynb_checkpoints" in f or f == ".gitignore"
@@ -720,8 +761,41 @@ def cmd_lint(a):
                 found.append(("repo", f"{'new' if l[:2] == '??' else 'changed'} file {f}: if you made it in this "
                                       "task, probes go to tmp/ and caches to data/cache/, keep it only if the user "
                                       "asked for it; if you did not, it is the user's: leave it"))
+    is_final = getattr(a, "final", False)
+    ap = active_plan(a.nb, include_done=is_final)
+    if ap:
+        plan_path, plan_text, status, stage = ap
+        tdir = plan_path.parent
+        facts = tdir / "facts.md"
+        if not facts.exists():
+            found.append(("task", f"missing {facts.name} in {tdir}"))
+        else:
+            ft = facts.read_text(encoding="utf-8-sig", errors="replace")
+            cm = re.search(r"(?ms)^## Checked\s*\n(.*?)(?:^## |\Z)", ft)
+            if not cm or not re.search(r"(?m)^-\s+\S", cm.group(1)):
+                found.append(("task", f"{facts.name} has no '- ' evidence entries under ## Checked"))
+        if not (status.lower().startswith("agreed") or (is_final and status.lower().startswith("done"))):
+            found.append(("task", f"plan.md Status is {status!r}: expected 'agreed'"))
+        if re.search(r"(?m)^## Decisions\b", plan_text):
+            if not list(tdir.glob("critic*/report.md")):
+                found.append(("task", f"missing critic/report.md in {tdir}: run nb-critic before building"))
+        if is_final or stage.startswith("5"):
+            unchecked = len(re.findall(r"(?m)^-\s*\[ \]", plan_text))
+            if unchecked:
+                found.append(("task", f"plan.md still has {unchecked} unchecked step(s) '- [ ]'"))
+            checks = sorted(tdir.glob("check-*/report.md"), key=lambda p: p.stat().st_mtime)
+            if not checks:
+                found.append(("task", f"missing check-*/report.md in {tdir}: run nb-checker before reporting"))
+            elif not re.search(r"(?m)^VERDICT:\s*MATCH\b", checks[-1].read_text(encoding="utf-8-sig", errors="replace")):
+                found.append(("task", f"latest checker report {checks[-1].parent.name}/report.md is not VERDICT: MATCH"))
+            reviews = sorted(tdir.glob("review*/report.md"), key=lambda p: p.stat().st_mtime)
+            if not reviews:
+                found.append(("task", f"missing review/report.md in {tdir}: run nb-reviewer before reporting"))
+            elif not re.search(r"(?m)^VERDICT:\s*PASS\b", reviews[-1].read_text(encoding="utf-8-sig", errors="replace")):
+                found.append(("task", f"latest reviewer report {reviews[-1].parent.name}/report.md is not VERDICT: PASS (re-run nb-reviewer into review-2/ after fixing)"))
     for where, msg in found:
-        print(f"{'cell ' + str(where) if where != 'repo' else 'repo'}: {msg}")
+        label = f"cell {where}" if isinstance(where, int) else where
+        print(f"{label}: {msg}")
     print(f"[nbk] lint: {len(found)} finding(s)" + ("" if found else ", clean"))
     return 1 if found else 0
 
@@ -770,6 +844,8 @@ def main():
         if name == "dump":
             s.add_argument("expr")
             s.add_argument("path")
+        if name == "lint":
+            s.add_argument("--final", action="store_true", help="also check finished steps, nb-checker MATCH and nb-reviewer PASS")
         s.add_argument("--timeout", type=float, default=600, help="seconds per cell (run/exec)")
         s.add_argument("--max-lines", type=int, default=60, help="printed lines per output")
     a = p.parse_args()

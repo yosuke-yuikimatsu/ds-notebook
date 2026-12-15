@@ -60,6 +60,6 @@ Log both verdicts in the ledger with their report paths, MATCH and PASS included
 
 ## Exit check: finishing a turn
 
-Done means: every step in plan.md (if there is one) is ticked and logged in the ledger; the takeaway covers the six points; the ledger has the nb-checker and nb-reviewer verdicts and a line for each of their findings; `$NBK lint nb.ipynb` is clean; your cells ran in order in the live kernel and show their outputs; `$NBK show nb.ipynb` reports no error outputs. When re-running is cheap (results cached), also run `$NBK run nb.ipynb all --restart` to prove the notebook runs top to bottom. Set plan.md Status to `done`.
+Done means: every step in plan.md (if there is one) is ticked and logged in the ledger; the takeaway covers the six points; the ledger has the nb-checker and nb-reviewer verdicts and a line for each of their findings; `$NBK lint nb.ipynb --final` is clean; your cells ran in order in the live kernel and show their outputs; `$NBK show nb.ipynb` reports no error outputs. When re-running is cheap (results cached), also run `$NBK run nb.ipynb all --restart` to prove the notebook runs top to bottom. Set plan.md Status to `done`.
 
 Then tell the user, in a few lines: what you did (cell numbers), the key numbers and the takeaway, and what you did not run or check (for example "full 10k run not started, ETA 40 min"). Do not paste large outputs into the chat; they are in the notebook.

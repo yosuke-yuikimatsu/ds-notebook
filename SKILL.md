@@ -91,7 +91,7 @@ $NBK vars nb.ipynb df 'res.error' client     # a closer look at objects
 $NBK dump nb.ipynb res tmp/<task>/res.parquet  # save a variable for scripts and subagents
 $NBK exec nb.ipynb 'df.dtypes'               # probe the kernel; nothing is saved
 $NBK restart nb.ipynb                        # also: stop nb.ipynb, ps
-$NBK lint nb.ipynb                           # cells unrun/erroring/duplicated, classes, mocks, swallowed errors, retries, stray repo files
+$NBK lint nb.ipynb [--final]                 # cells hygiene, tmp/ leaks, stray files; with active plan.md also checks facts/critic, and with --final checks steps/checker/reviewer
 ```
 
 - Use `--file tmp/<task>/cell.py` instead of `- <<'EOF'` where the shell has no heredocs (PowerShell). Your harness's notebook tool (Qwen Code `notebook_edit`, Claude Code `NotebookEdit`) also works for edits. Never edit the .ipynb JSON by hand. nbk rewrites the file; if your edit tool says it changed, re-read it.
