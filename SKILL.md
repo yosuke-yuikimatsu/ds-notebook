@@ -70,19 +70,19 @@ Your harness cannot execute notebook cells. `nbk` runs them in a persistent Jupy
 
 ```bash
 NBK="python <skill-dir>/scripts/nbk.py"     # use the project's python; the kernel runs on it
-$NBK new nb.ipynb --title "Title"            # a new notebook (refuses if it exists)
+$NBK new nb.ipynb --title "Title"            # a new notebook (refuses if it exists; requires agreed plan.md)
 $NBK show nb.ipynb                           # map: index, cell id, [exec count], ERR flag, first line
 $NBK show nb.ipynb 7                         # full source + outputs of cell 7
-$NBK add nb.ipynb - --after 7 --run <<'EOF'  # insert a code cell after cell 7 and run it
+$NBK add nb.ipynb - --after 7 --run <<'EOF'  # insert a code cell after cell 7 and run it (--followup if no plan.md)
 df = pd.read_csv("../data/x.csv")
 EOF
 $NBK add nb.ipynb - --md <<'EOF'             # a markdown cell at the end
 ## Section title
 EOF
-$NBK edit nb.ipynb 8 - --run <<'EOF'         # replace the source of cell 8 and run it
+$NBK edit nb.ipynb 8 - --run <<'EOF'         # replace the source of cell 8 and run it (--followup if no plan.md)
 ...
 EOF
-$NBK rm nb.ipynb 9                           # delete a cell (only one you wrote)
+$NBK rm nb.ipynb 9                           # delete a cell (only one you wrote; --followup if no plan.md)
 $NBK run nb.ipynb 3-9                        # run cells in order; stops at the first error (exit code 1)
 $NBK run nb.ipynb 12-                        # from cell 12 to the end; `all` = every code cell
 $NBK run nb.ipynb all --restart              # fresh kernel, the whole notebook top to bottom

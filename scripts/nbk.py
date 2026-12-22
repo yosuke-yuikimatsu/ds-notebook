@@ -461,6 +461,7 @@ def cmd_new(a):
     p = Path(a.nb)
     if p.exists():
         sys.exit(f"nbk: {p} exists. Add a section to it (`nbk.py add`) instead of starting a new notebook")
+    check_edit_lock(a.nb, followup=False)
     nb = nbformat.v4.new_notebook(metadata={
         "kernelspec": {"name": "python3", "display_name": "Python 3", "language": "python"},
         "language_info": {"name": "python"}})
@@ -497,7 +498,7 @@ def cmd_show(a):
 
 
 def cmd_add(a):
-    check_edit_lock(a.nb)
+    check_edit_lock(a.nb, followup=a.followup)
     nb = read(a.nb)
     src = source(a)
     if a.after is not None:
@@ -515,7 +516,7 @@ def cmd_add(a):
 
 
 def cmd_edit(a):
-    check_edit_lock(a.nb)
+    check_edit_lock(a.nb, followup=a.followup)
     nb = read(a.nb)
     i = one(nb, a.sel)
     c = nb.cells[i]
@@ -528,7 +529,7 @@ def cmd_edit(a):
 
 
 def cmd_rm(a):
-    check_edit_lock(a.nb)
+    check_edit_lock(a.nb, followup=a.followup)
     nb = read(a.nb)
     idx = sorted(set(select(nb, a.sel)), reverse=True)
     for i in idx:
@@ -685,7 +686,10 @@ TEST_FILE = re.compile(r"(^|/)(test_[^/]*\.py|[^/]*_test\.py|conftest\.py|[^/]*(
 
 
 def git_root(nb_path):
-    top = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=Path(nb_path).resolve().parent,
+    d = Path(nb_path).resolve().parent
+    while not d.exists() and d != d.parent:
+        d = d.parent
+    top = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=d,
                          capture_output=True, text=True).stdout.strip()
     return Path(top).resolve() if top else None
 
@@ -716,10 +720,39 @@ def active_plan(nb_path, include_done=False):
     return None
 
 
-def check_edit_lock(nb_path):
+def check_task_prereqs(plan_path, plan_text, status, is_final=False):
+    tdir = plan_path.parent
+    issues = []
+    facts = tdir / "facts.md"
+    if not facts.exists():
+        issues.append(f"missing {facts.name} in {tdir}")
+    else:
+        ft = facts.read_text(encoding="utf-8-sig", errors="replace")
+        cm = re.search(r"(?ms)^## Checked\s*\n(.*?)(?:^## |\Z)", ft)
+        if not cm or not re.search(r"(?m)^-\s+\S", cm.group(1)):
+            issues.append(f"{facts.name} has no '- ' evidence entries under ## Checked")
+    if not (status.lower().startswith("agreed") or (is_final and status.lower().startswith("done"))):
+        issues.append(f"plan.md Status is {status!r}: wait for user agreement and set 'agreed'")
+    if re.search(r"(?m)^## Decisions\b", plan_text) and not list(tdir.glob("critic*/report.md")):
+        issues.append(f"missing critic/report.md in {tdir}: run nb-critic before building")
+    return issues
+
+
+def check_edit_lock(nb_path, followup=False):
+    if not git_root(nb_path):
+        return
     ap = active_plan(nb_path)
-    if ap and ap[2].lower().startswith("proposed"):
-        sys.exit(f"nbk: {ap[0]} has Status: proposed — get user agreement and set Status: agreed before editing the notebook")
+    if not ap:
+        if followup:
+            return
+        sys.exit(f"nbk: no active tmp/<task>/plan.md matching {nb_path}. "
+                 "Complete Stage 1 (facts.md) + Stage 2 (plan.md with System & Context, justified Metrics, "
+                 "and nb-critic), get user agreement, and set Status: agreed first. "
+                 "(For 1-3 cell follow-up edits in a settled notebook, pass --followup.)")
+    plan_path, plan_text, status, _ = ap
+    issues = check_task_prereqs(plan_path, plan_text, status)
+    if issues:
+        sys.exit(f"nbk: {plan_path} is not ready for editing — " + "; ".join(issues))
 
 
 def cmd_lint(a):
@@ -766,19 +799,8 @@ def cmd_lint(a):
     if ap:
         plan_path, plan_text, status, stage = ap
         tdir = plan_path.parent
-        facts = tdir / "facts.md"
-        if not facts.exists():
-            found.append(("task", f"missing {facts.name} in {tdir}"))
-        else:
-            ft = facts.read_text(encoding="utf-8-sig", errors="replace")
-            cm = re.search(r"(?ms)^## Checked\s*\n(.*?)(?:^## |\Z)", ft)
-            if not cm or not re.search(r"(?m)^-\s+\S", cm.group(1)):
-                found.append(("task", f"{facts.name} has no '- ' evidence entries under ## Checked"))
-        if not (status.lower().startswith("agreed") or (is_final and status.lower().startswith("done"))):
-            found.append(("task", f"plan.md Status is {status!r}: expected 'agreed'"))
-        if re.search(r"(?m)^## Decisions\b", plan_text):
-            if not list(tdir.glob("critic*/report.md")):
-                found.append(("task", f"missing critic/report.md in {tdir}: run nb-critic before building"))
+        for msg in check_task_prereqs(plan_path, plan_text, status, is_final=is_final):
+            found.append(("task", msg))
         if is_final or stage.startswith("5"):
             unchecked = len(re.findall(r"(?m)^-\s*\[ \]", plan_text))
             if unchecked:
@@ -837,6 +859,8 @@ def main():
             s.add_argument("--md", action="store_true", help="a markdown cell")
         if name in ("add", "edit"):
             s.add_argument("--run", action="store_true", help="run the cell right after writing it")
+        if name in ("add", "edit", "rm"):
+            s.add_argument("--followup", action="store_true", help="allow 1-3 cell follow-up edit without an active plan.md")
         if name == "run":
             s.add_argument("--restart", action="store_true", help="fresh kernel first (top-to-bottom check)")
         if name == "vars":

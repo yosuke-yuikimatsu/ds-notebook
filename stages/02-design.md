@@ -9,20 +9,24 @@
 
 Write `tmp/<task>/plan.md` (template below) and give the user its short version in chat:
 
-1. **Framing**: Question (and the decision it informs), Data, Method, Metrics, Known, Unknown, Questions.
+1. **System & Context** (from `facts.md` code checks, never README alone):
+   - How the system under evaluation works (repo structure, graph/agent flow, inputs/outputs, tools/APIs called).
+   - How the evaluation tool / judge / third-party library works (what prompts, fields and scores it actually produces).
+   - What flows between services. When 2 or more components/services interact, include a diagram showing their connections and data flow: use `draw.io MCP` if available in your environment; otherwise include a compact Mermaid or ASCII block diagram in `plan.md`.
+2. **Framing**: Question (and the decision it informs), Data, Method, Metrics, Known, Unknown, Questions.
    - Question: the user's question in their own words, copied as is. If the data or the tools do not fit it, keep the question anyway and put the gap into Unknown and Questions ("the repo has no labelled bot answers: where do we get them?"). Never rewrite it into a question the available data can answer.
-   - Metrics: the primary metric, its baseline, and the target or threshold that would change the decision. If the user has not given a target or threshold, do not choose one silently: it is an Unknown and a Question (propose a value and say why).
+   - Metrics: present a justification table — `Metric | What it measures | Why relevant to this task | Baseline / Target`. Do not pick a metric without explaining why it fits the user's decision. If the user has not given a target or threshold, do not choose one silently: it is an Unknown and a Question (propose a value and say why).
    - Known: the facts from facts.md the design rests on, in one line each. What the docs say and you did not check is Unknown: "docs say 1024 tokens; not checked".
    - Unknown: what you still do not know, and how it gets resolved (a probe, or a question).
    - Questions: only what blocks the work or changes the design, at most 5.
-2. **Options** for each decision that has real alternatives: the stack (libraries; how the client is called: one by one, threads, batches), the cell design (sections and cells of the notebook), the experiments (which runs, sample sizes, ETA), the data layout (tables, columns, cache files). Give 2-3 options with the trade-off and your recommendation. Where there is one sensible way, state it; do not invent alternatives.
-3. **Contracts**, taken from facts.md and nowhere else: what each part of the notebook must produce. Data: the table's name, columns and dtypes, allowed values, key, row count. Client: the call, how inputs are encoded, the output fields, the failure modes (errors, None, limits) and how they count in the metric. A contract that is not in facts.md: probe it first.
-4. **Steps** in notebook order. A step is 1-3 cells. Each step has:
+3. **Options** for each decision that has real alternatives: the stack (libraries; how the client is called: one by one, threads, batches), the cell design (sections and cells of the notebook), the experiments (which runs, sample sizes, ETA), the data layout (tables, columns, cache files). Give 2-3 options with the trade-off and your recommendation. Where there is one sensible way, state it; do not invent alternatives.
+4. **Contracts**, taken from facts.md and nowhere else: what each part of the notebook must produce. Data: the table's name, columns and dtypes, allowed values, key, row count. Client: the call, how inputs are encoded, the output fields, the failure modes (errors, None, limits) and how they count in the metric. A contract that is not in facts.md: probe it first.
+5. **Steps** in notebook order. A step is 1-3 cells. Each step has:
    - the code shape, the smallest that works. Ask in order: does it need to exist? is it already in the repo or a library (pandas, sklearn, the vendor client)? is it one line? Only then a few lines. Write it down: "inline loop over df with requests.post, ~8 lines", "sklearn f1_score".
    - a check: the expected result as numbers or conditions you can compare with the output. The expected value comes from facts.md and reasoning ("~300 rows, 4 of them 422"), never from a full run you made before agreement: a check copied from a result cannot fail.
    Build steps that call something slow run on a small sample first. Expensive runs (full prod runs, long batches) are separate `RUN` steps with their ETA (stage 4).
-5. **Do not add** (a fixed section of plan.md): mock, fake or stub clients and servers; test files; client classes, wrappers or modules; retry, config or logging layers; handling of errors facts.md does not show; parameters nobody varies; files outside `tmp/` and `data/cache/`. "There is no client yet" means a few lines of `requests` in the notebook, not a client package.
-6. **Critic.** Before you show the plan, dispatch the `nb-critic` subagent in the foreground with the brief below. It looks for what to cut and for contracts the plan invented. Fix the plan for each finding you accept. Log the verdict in the ledger, PASS included: which findings you applied, which you kept and why. Tell the user in the chat summary what the critic changed. No subagent tool: go through `<skill-dir>/agents/nb-critic.md` yourself.
+6. **Do not add** (a fixed section of plan.md): mock, fake or stub clients and servers; test files; client classes, wrappers or modules; retry, config or logging layers; handling of errors facts.md does not show; parameters nobody varies; files outside `tmp/` and `data/cache/`. "There is no client yet" means a few lines of `requests` in the notebook, not a client package.
+7. **Critic.** Before you show the plan, dispatch the `nb-critic` subagent in the foreground with the brief below. It looks for what to cut, for contracts the plan invented, and for unjustified metrics or system claims. Fix the plan for each finding you accept. Log the verdict in the ledger, PASS included: which findings you applied, which you kept and why. Tell the user in the chat summary what the critic changed. No subagent tool: go through `<skill-dir>/agents/nb-critic.md` yourself.
 
 ```
 nb-critic
@@ -44,8 +48,15 @@ Stage: 2 design
 Skill: <absolute path of the folder that holds SKILL.md>
 NBK: <the nbk command line for this project, as nb_doctor printed it>
 
+## System & Context
+<Target system/repo, eval tool/judge, inputs/outputs from facts.md; plus draw.io MCP diagram if available, else Mermaid/ASCII diagram when >=2 components interact>
+
 ## Framing
-Question: ...    Data: ...    Method: ...    Metrics: ...
+Question: ...    Data: ...    Method: ...
+Metrics:
+| Metric | What it measures | Why relevant to this task | Baseline / Target |
+|---|---|---|---|
+| ... | ... | ... | ... |
 Known: <fact from facts.md, one line>
 Unknown: <what> -> <how it gets resolved>
 Questions: <for the user, at most 5>
@@ -77,7 +88,9 @@ Steps are ticked here; what happened at each step goes to `tmp/<task>/ledger.md`
 
 ## Exit check: the gate
 
-Stop. End your reply with the questions and ask whether the user agrees with the plan and the recommended options. Do not write notebook cells before they agree. Agreement can be partial ("ok, but threshold 0.8"): update plan.md, then build. Log the agreement in the ledger with their words.
+Present a scannable summary in chat: TL;DR and the service/data-flow diagram first, then the justified Metrics table, the recommended Decisions, what `nb-critic` changed, and the open Questions. Keep bullets short and concrete; if `i-have-adhd` or `pstack:unslop` is installed, you may use it on the chat summary only — never rewrite `plan.md` after `nb-critic`.
+
+Stop. **Never set `Status: agreed` in the same turn you write `plan.md`.** End your reply with the questions and ask whether the user agrees with the plan, the diagram, the metric justifications, and the recommended options. `nbk new/add/edit/rm` will fail closed until `facts.md`, `plan.md` (`Status: agreed`), and `critic/report.md` exist. Agreement can be partial ("ok, but threshold 0.8"): update plan.md, then build. Log the agreement in the ledger with their words.
 
 When the user said in so many words to go ahead without review, this stage is short (steps with shapes and checks, the Do not add list, no options and no critic), Status quotes their words, and you go on.
 
