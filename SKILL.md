@@ -52,7 +52,7 @@ Scale the stages to the request:
 | Scratch files: a `git show HEAD:<nb>` copy to compare cells, temp JSON | `tmp/<task>/`, never `/tmp` or another folder outside the project |
 | Code reused by several notebooks, when the user asks to extract it | a module, only then |
 
-`tmp/` is git-ignored and disposable; never import from it in the notebook. Never put these in the repo unless the user asks for them: test files, mock/fake/stub clients, helper .py scripts outside `tmp/`, README, summary, spec or design .md files. Nobody maintains them, and after a few of them neither you nor the user knows which file holds the truth. Existing modules in the repo are fine to import.
+`tmp/` is git-ignored and disposable; never import from it in the notebook. Never put these in the repo unless the user asks for them: test files, mock/fake/stub clients, helper .py scripts outside `tmp/`, summary, spec or design .md files (the only exception is the single repo-root `README.md` updated in stage 5 with the main experiments and verified results). Nobody maintains extra docs, and after a few of them neither you nor the user knows which file holds the truth. Existing modules in the repo are fine to import.
 
 ## Setup
 

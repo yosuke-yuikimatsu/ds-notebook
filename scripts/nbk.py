@@ -785,7 +785,7 @@ def cmd_lint(a):
         nbrel = Path(a.nb).resolve().relative_to(top).as_posix()
         for l in st:
             f = l[3:].strip('"')
-            if ("__pycache__" in f or ".ipynb_checkpoints" in f or f == ".gitignore"
+            if ("__pycache__" in f or ".ipynb_checkpoints" in f or f in (".gitignore", "README.md")
                     or f.startswith((".git/", ".qwen/", ".claude/"))):  # nb_doctor --fix writes these
                 continue
             if TEST_FILE.search(f):
@@ -815,6 +815,8 @@ def cmd_lint(a):
                 found.append(("task", f"missing review/report.md in {tdir}: run nb-reviewer before reporting"))
             elif not re.search(r"(?m)^VERDICT:\s*PASS\b", reviews[-1].read_text(encoding="utf-8-sig", errors="replace")):
                 found.append(("task", f"latest reviewer report {reviews[-1].parent.name}/report.md is not VERDICT: PASS (re-run nb-reviewer into review-2/ after fixing)"))
+            if top and not (top / "README.md").exists():
+                found.append(("task", f"missing {top / 'README.md'}: document the main experiments and verified results in README.md before finishing"))
     for where, msg in found:
         label = f"cell {where}" if isinstance(where, int) else where
         print(f"{label}: {msg}")
